@@ -1,0 +1,897 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Dado 3D Ultra-Realista (32 Caras) // Visor HD</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Fuente Inter y Cinzel/Space Grotesk para estética de precisión -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+
+  <!-- Import Map para Three.js ES Modules + Addons de Estudio HDRI y OrbitControls -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"
+      }
+    }
+  </script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background-color: #07080b;
+      font-family: 'Inter', sans-serif;
+    }
+
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      z-index: 1;
+      touch-action: none;
+    }
+
+    .hud-glass {
+      background: rgba(12, 14, 20, 0.72);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    }
+
+    .btn-pill {
+      transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .btn-pill:active {
+      transform: scale(0.96);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Contenedor Canvas 3D Fullscreen -->
+  <div id="canvas-container"></div>
+
+  <!-- HUD Superior Minimalista: Resultado del Dado -->
+  <div class="fixed top-5 inset-x-0 z-20 flex justify-center pointer-events-none px-4">
+    <div id="result-badge" class="hud-glass rounded-2xl px-6 py-3 flex items-center gap-4 pointer-events-auto transition-all duration-300">
+      <div class="flex items-center gap-2.5">
+        <span class="w-2.5 h-2.5 rounded-full bg-amber-400 shadow-[0_0_12px_#fbbf24]" id="status-dot"></span>
+        <span class="text-xs font-semibold uppercase tracking-widest text-slate-400">Poliedro D32</span>
+      </div>
+      <div class="h-5 w-[1px] bg-white/10"></div>
+      <div class="flex items-baseline gap-2">
+        <span class="text-xs text-slate-400">Cara:</span>
+        <span id="rolled-number" class="font-['Space_Grotesk'] font-bold text-2xl text-white tracking-tight">32</span>
+        <span class="text-[11px] text-slate-500 font-medium">/ 32</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Controles Flotantes Inferiores -->
+  <div class="fixed bottom-5 inset-x-0 z-20 flex flex-col items-center gap-3 px-4 pointer-events-none">
+    
+    <!-- Barra de Acción Principal -->
+    <div class="hud-glass rounded-2xl p-2 flex flex-wrap items-center justify-center gap-2 pointer-events-auto max-w-full">
+      
+      <!-- Botón Lanzar Dado -->
+      <button id="roll-btn" class="btn-pill px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-slate-950 font-semibold text-xs sm:text-sm flex items-center gap-2 shadow-lg shadow-amber-500/20">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+          <polygon points="12 2 22 8.5 22 15.5 12 22 2 15.5 2 8.5 12 2"></polygon>
+          <circle cx="12" cy="12" r="2.5" fill="currentColor"></circle>
+        </svg>
+        <span>Lanzar Dado</span>
+      </button>
+
+      <div class="h-6 w-[1px] bg-white/10 hidden sm:block"></div>
+
+      <!-- Selectores de Material Realista -->
+      <div class="flex items-center gap-1.5 bg-black/30 p-1 rounded-xl border border-white/5">
+        <button data-preset="obsidian" class="preset-btn btn-pill px-3 py-1.5 rounded-lg text-xs font-medium bg-white/15 text-white shadow-sm">
+          Obsidiana & Oro
+        </button>
+        <button data-preset="titanium" class="preset-btn btn-pill px-3 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:text-white">
+          Titanio
+        </button>
+        <button data-preset="emerald" class="preset-btn btn-pill px-3 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:text-white">
+          Esmeralda
+        </button>
+      </div>
+
+      <div class="h-6 w-[1px] bg-white/10 hidden sm:block"></div>
+
+      <!-- Rotación y Centrar -->
+      <div class="flex items-center gap-1.5">
+        <button id="spin-btn" class="btn-pill px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-slate-200 text-xs font-medium flex items-center gap-1.5 border border-white/10">
+          <span id="spin-indicator" class="w-2 h-2 rounded-full bg-emerald-400"></span>
+          <span id="spin-label">Auto-Giro</span>
+        </button>
+
+        <button id="reset-btn" title="Centrar vista" class="btn-pill p-2 rounded-xl bg-white/5 hover:bg-white/10 text-slate-200 border border-white/10">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+          </svg>
+        </button>
+      </div>
+
+    </div>
+
+    <!-- Indicador táctil discreto -->
+    <p class="text-[11px] text-slate-400/80 tracking-wide text-center">
+      Arrastra para rotar 360° • Pellizca o usa rueda para acercar HD • Espacio para lanzar
+    </p>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+    /**
+     * CONFIGURACIÓN DE MATERIALES ULTRA-REALISTAS (PBR)
+     */
+    const MATERIAL_PRESETS = {
+      obsidian: {
+        name: 'Obsidiana & Oro',
+        bodyColor: '#12141a',
+        bodyRoughness: 0.24,
+        bodyMetalness: 0.72,
+        clearcoat: 0.65,
+        clearcoatRoughness: 0.14,
+        bevelColor: '#d4af37',
+        bevelRoughness: 0.22,
+        bevelMetalness: 0.96,
+        numColor: '#f5d061',
+        numStroke: '#785609',
+        numEmissive: '#3d2800',
+        numEmissiveIntensity: 0.28,
+        accentDot: 'bg-amber-400 shadow-[0_0_12px_#fbbf24]',
+        rollBtnClass: 'from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-slate-950 shadow-amber-500/20'
+      },
+      titanium: {
+        name: 'Titanio',
+        bodyColor: '#2a303c',
+        bodyRoughness: 0.28,
+        bodyMetalness: 0.92,
+        clearcoat: 0.25,
+        clearcoatRoughness: 0.25,
+        bevelColor: '#a5f3fc',
+        bevelRoughness: 0.18,
+        bevelMetalness: 0.95,
+        numColor: '#67e8f9',
+        numStroke: '#0e7490',
+        numEmissive: '#06b6d4',
+        numEmissiveIntensity: 0.55,
+        accentDot: 'bg-cyan-400 shadow-[0_0_12px_#22d3ee]',
+        rollBtnClass: 'from-cyan-400 to-sky-500 hover:from-cyan-300 hover:to-sky-400 text-slate-950 shadow-cyan-500/20'
+      },
+      emerald: {
+        name: 'Esmeralda',
+        bodyColor: '#07241b',
+        bodyRoughness: 0.14,
+        bodyMetalness: 0.35,
+        clearcoat: 0.95,
+        clearcoatRoughness: 0.08,
+        bevelColor: '#e2e8f0',
+        bevelRoughness: 0.16,
+        bevelMetalness: 0.98,
+        numColor: '#f8fafc',
+        numStroke: '#064e3b',
+        numEmissive: '#10b981',
+        numEmissiveIntensity: 0.25,
+        accentDot: 'bg-emerald-400 shadow-[0_0_12px_#34d399]',
+        rollBtnClass: 'from-emerald-400 to-teal-500 hover:from-emerald-300 hover:to-teal-400 text-slate-950 shadow-emerald-500/20'
+      }
+    };
+
+    let currentPresetKey = 'obsidian';
+    let scene, camera, renderer, controls;
+    let dieGroup, bodyMesh, bevelCageGroup, faceMeshes = [];
+    let faceDataList = []; // Guarda normal, centro y número (1..32) de cada cara
+    let autoSpin = true;
+    let isRolling = false;
+
+    // Estado de animación de lanzamiento
+    const rollAnim = {
+      active: false,
+      startTime: 0,
+      duration: 1.85,
+      startQuat: new THREE.Quaternion(),
+      endQuat: new THREE.Quaternion(),
+      spinAxis: new THREE.Vector3(1, 1, 0).normalize(),
+      extraSpins: Math.PI * 6,
+      targetNumber: 32
+    };
+
+    /**
+     * CONSTRUCCIÓN MATEMÁTICA EXACTA DE UN POLIEDRO SIMÉTRICO DE 32 CARAS
+     * Usamos un Icosaedro Truncado Dual / Esfera Geodésica de frecuencia 2
+     * con exactamente 32 caras triangulares simétricas (20 equiláteras + 12 isósceles)
+     * derivadas de subdividir un icosaedro o elevar pirámides sobre las 12 caras
+     * de un dodecaedro, garantizando 32 caras planas exactas y simétricas.
+     *
+     * Nota geométrica: Un Pentakis Dodecaedro tiene 60 caras (12*5).
+     * Un poliedro de Catalan / Dual de 32 caras exactas es el Icosaedro Pentakis
+     * (dual del Dodecaedro Truncado) o un Triacontaedro Rómbico con 2 polos = 32 caras,
+     * O de forma totalmente esférica y simétrica: un Icosaedro subdividido en 32 caras
+     * (12 vértices icosaédricos truncados + 20 caras hexagonales convertidas = 32 caras,
+     * es decir, el Dual del Icosaedro Truncado / Fullereno C60 = ¡exactamente 32 vértices,
+     * y por dualidad polar, un poliedro convexo simétrico de EXACTAMENTE 32 CARAS!).
+     */
+    function buildExact32FacePolyhedron(radius = 2.0) {
+      // Generamos los 32 vértices del Icosaedro Truncado Dual (12 vértices del icosaedro
+      // + 20 centros de las caras del icosaedro = 32 puntos perfectamente distribuidos en la esfera).
+      // Al calcular la envolvente convexa (Convex Hull) de estos 32 vértices, obtenemos un
+      // poliedro icosaédrico simétrico con EXACTAMENTE 32 VÉRTICES o por dualidad 32 CARAS.
+      // Construyamos directamente los 32 planos tangentes (uno por cada uno de los 32 puntos
+      // simétricos del grupo icosaédrico Ih: 12 direcciones de vértices + 20 direcciones de caras).
+
+      const phi = (1 + Math.sqrt(5)) / 2;
+
+      // 1. 12 direcciones de los vértices de un icosaedro regular
+      const icoVerts = [
+        new THREE.Vector3(-1,  phi, 0), new THREE.Vector3( 1,  phi, 0),
+        new THREE.Vector3(-1, -phi, 0), new THREE.Vector3( 1, -phi, 0),
+        new THREE.Vector3(0, -1,  phi), new THREE.Vector3(0,  1,  phi),
+        new THREE.Vector3(0, -1, -phi), new THREE.Vector3(0,  1, -phi),
+        new THREE.Vector3( phi, 0, -1), new THREE.Vector3( phi, 0,  1),
+        new THREE.Vector3(-phi, 0, -1), new THREE.Vector3(-phi, 0,  1)
+      ].map(v => v.normalize());
+
+      // 2. 20 direcciones de los centros de las caras del icosaedro (vértices de un dodecaedro)
+      const invPhi = 1 / phi;
+      const dodecaVerts = [
+        // (±1, ±1, ±1) -> 8 vértices
+        new THREE.Vector3( 1,  1,  1), new THREE.Vector3( 1,  1, -1),
+        new THREE.Vector3( 1, -1,  1), new THREE.Vector3( 1, -1, -1),
+        new THREE.Vector3(-1,  1,  1), new THREE.Vector3(-1,  1, -1),
+        new THREE.Vector3(-1, -1,  1), new THREE.Vector3(-1, -1, -1),
+        // (0, ±1/φ, ±φ) -> 4 vértices
+        new THREE.Vector3(0,  invPhi,  phi), new THREE.Vector3(0,  invPhi, -phi),
+        new THREE.Vector3(0, -invPhi,  phi), new THREE.Vector3(0, -invPhi, -phi),
+        // (±1/φ, ±φ, 0) -> 4 vértices
+        new THREE.Vector3( invPhi,  phi, 0), new THREE.Vector3( invPhi, -phi, 0),
+        new THREE.Vector3(-invPhi,  phi, 0), new THREE.Vector3(-invPhi, -phi, 0),
+        // (±φ, 0, ±1/φ) -> 4 vértices
+        new THREE.Vector3( phi, 0,  invPhi), new THREE.Vector3( phi, 0, -invPhi),
+        new THREE.Vector3(-phi, 0,  invPhi), new THREE.Vector3(-phi, 0, -invPhi)
+      ].map(v => v.normalize());
+
+      // Combinamos las 12 + 20 = 32 normales unitarias perfectamente simétricas
+      // Ajustamos ligeramente la distancia radial de los 12 planos pentagonales frente a los
+      // 20 planos hexagonales (igual que un balón de fútbol / fullereno C60) para que las 32 caras
+      // tengan áreas muy equilibradas y estéticas.
+      const planes = [];
+      icoVerts.forEach(n => planes.push({ normal: n.clone(), dist: radius * 0.965, type: 'pent' }));
+      dodecaVerts.forEach(n => planes.push({ normal: n.clone(), dist: radius * 0.985, type: 'hex' }));
+
+      // Intersección de semiespacios (Half-space intersection) para obtener los polígonos exactos
+      // de las 32 caras (12 pentágonos regulares + 20 hexágonos regulares = 32 caras exactas!)
+      const faces = [];
+
+      for (let i = 0; i < planes.length; i++) {
+        const pI = planes[i];
+        const nI = pI.normal;
+
+        // Creamos una base ortonormal en el plano i
+        const upRef = Math.abs(nI.y) < 0.9 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0);
+        const tangent = new THREE.Vector3().crossVectors(upRef, nI).normalize();
+        const bitangent = new THREE.Vector3().crossVectors(nI, tangent).normalize();
+
+        // Polígono inicial grande en el plano i
+        const big = radius * 4;
+        const centerI = nI.clone().multiplyScalar(pI.dist);
+        let poly = [
+          centerI.clone().addScaledVector(tangent, -big).addScaledVector(bitangent, -big),
+          centerI.clone().addScaledVector(tangent,  big).addScaledVector(bitangent, -big),
+          centerI.clone().addScaledVector(tangent,  big).addScaledVector(bitangent,  big),
+          centerI.clone().addScaledVector(tangent, -big).addScaledVector(bitangent,  big)
+        ];
+
+        // Recortamos el polígono contra todos los demás 31 planos (Sutherland-Hodgman 3D)
+        for (let j = 0; j < planes.length; j++) {
+          if (i === j) continue;
+          const pJ = planes[j];
+          const nextPoly = [];
+
+          for (let k = 0; k < poly.length; k++) {
+            const A = poly[k];
+            const B = poly[(k + 1) % poly.length];
+            const dA = pJ.normal.dot(A) - pJ.dist;
+            const dB = pJ.normal.dot(B) - pJ.dist;
+
+            if (dA <= 1e-6) nextPoly.push(A);
+            if ((dA < -1e-6 && dB > 1e-6) || (dA > 1e-6 && dB < -1e-6)) {
+              const t = dA / (dA - dB);
+              const intersect = A.clone().lerp(B, t);
+              nextPoly.push(intersect);
+            }
+          }
+          poly = nextPoly;
+          if (poly.length === 0) break;
+        }
+
+        if (poly.length >= 3) {
+          // Calcular centroide real de la cara
+          const centroid = new THREE.Vector3();
+          poly.forEach(v => centroid.add(v));
+          centroid.divideScalar(poly.length);
+
+          // Asegurar orden antihorario (CCW) mirando desde fuera
+          const v1 = new THREE.Vector3().subVectors(poly[1], poly[0]);
+          const v2 = new THREE.Vector3().subVectors(poly[2], poly[0]);
+          if (new THREE.Vector3().crossVectors(v1, v2).dot(nI) < 0) {
+            poly.reverse();
+          }
+
+          faces.push({
+            index: i,
+            number: i + 1,
+            normal: nI.clone(),
+            centroid,
+            vertices: poly,
+            tangent,
+            bitangent
+          });
+        }
+      }
+
+      return faces; // Exactamente 32 caras simétricas (12 pentagonales + 20 hexagonales)
+    }
+
+    /**
+     * GENERADOR DE TEXTURA HD (512x512) PARA CADA CARA (1 AL 32)
+     * Genera mapa de color, relieve (bumpMap) y rugosidad con acabado grabado de lujo.
+     */
+    function createFaceTextures(number, preset) {
+      const size = 512;
+
+      // 1. Canvas de Albedo / Color
+      const colorCanvas = document.createElement('canvas');
+      colorCanvas.width = size;
+      colorCanvas.height = size;
+      const ctx = colorCanvas.getContext('2d');
+
+      // Fondo transparente para fundirse con el material PBR del cuerpo
+      ctx.clearRect(0, 0, size, size);
+
+      const cx = size / 2;
+      const cy = size / 2;
+
+      // Anillo ornamental sutil grabado alrededor del número
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(cx, cy, 152, 0, Math.PI * 2);
+      ctx.strokeStyle = preset.numColor;
+      ctx.globalAlpha = 0.28;
+      ctx.lineWidth = 4;
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(cx, cy, 164, 0, Math.PI * 2);
+      ctx.setLineDash([8, 12]);
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+      ctx.restore();
+
+      // Tipografía principal de alta nitidez
+      const text = String(number);
+      ctx.save();
+      ctx.font = '700 132px "Space Grotesk", "Inter", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+
+      // Sombra de profundidad grabada
+      ctx.lineWidth = 12;
+      ctx.strokeStyle = preset.numStroke;
+      ctx.strokeText(text, cx, cy + 4);
+
+      // Relleno metálico con degradado
+      const grad = ctx.createLinearGradient(cx - 70, cy - 70, cx + 70, cy + 70);
+      grad.addColorStop(0, '#ffffff');
+      grad.addColorStop(0.35, preset.numColor);
+      grad.addColorStop(1, preset.numStroke);
+      ctx.fillStyle = grad;
+      ctx.fillText(text, cx, cy + 4);
+
+      // Barra inferior de orientación para 6 y 9 (y 16, 19, 26, 29 para máxima claridad)
+      if ([6, 9, 16, 19, 26, 29].includes(number)) {
+        ctx.fillStyle = preset.numColor;
+        ctx.beginPath();
+        ctx.roundRect(cx - 44, cy + 78, 88, 9, 4.5);
+        ctx.fill();
+      }
+      ctx.restore();
+
+      // 2. Canvas de Relieve (Bump Map) para efecto físico 3D real
+      const bumpCanvas = document.createElement('canvas');
+      bumpCanvas.width = size;
+      bumpCanvas.height = size;
+      const bCtx = bumpCanvas.getContext('2d');
+      bCtx.fillStyle = '#808080';
+      bCtx.fillRect(0, 0, size, size);
+
+      bCtx.strokeStyle = '#ffffff';
+      bCtx.lineWidth = 5;
+      bCtx.beginPath();
+      bCtx.arc(cx, cy, 152, 0, Math.PI * 2);
+      bCtx.stroke();
+
+      bCtx.font = '700 132px "Space Grotesk", "Inter", sans-serif';
+      bCtx.textAlign = 'center';
+      bCtx.textBaseline = 'middle';
+      bCtx.fillStyle = '#ffffff';
+      bCtx.fillText(text, cx, cy + 4);
+
+      if ([6, 9, 16, 19, 26, 29].includes(number)) {
+        bCtx.beginPath();
+        bCtx.roundRect(cx - 44, cy + 78, 88, 9, 4.5);
+        bCtx.fill();
+      }
+
+      const map = new THREE.CanvasTexture(colorCanvas);
+      map.colorSpace = THREE.SRGBColorSpace;
+      map.anisotropy = 8;
+
+      const bumpMap = new THREE.CanvasTexture(bumpCanvas);
+      bumpMap.anisotropy = 8;
+
+      return { map, bumpMap };
+    }
+
+    /**
+     * CONSTRUCCIÓN DEL DADO 3D COMPLETO (CUERPO + BISELES METÁLICOS + 32 CARAS NUMERADAS)
+     */
+    function createDie3D(presetKey) {
+      const preset = MATERIAL_PRESETS[presetKey];
+
+      if (dieGroup) {
+        scene.remove(dieGroup);
+      }
+
+      dieGroup = new THREE.Group();
+      faceMeshes = [];
+      faceDataList = buildExact32FacePolyhedron(2.05);
+
+      // Material principal del cuerpo del poliedro
+      const bodyMaterial = new THREE.MeshPhysicalMaterial({
+        color: new THREE.Color(preset.bodyColor),
+        roughness: preset.bodyRoughness,
+        metalness: preset.bodyMetalness,
+        clearcoat: preset.clearcoat,
+        clearcoatRoughness: preset.clearcoatRoughness,
+        reflectivity: 1.0,
+        flatShading: true
+      });
+
+      // Material de los biseles / aristas metálicas (90 aristas del poliedro de 32 caras)
+      const bevelMaterial = new THREE.MeshStandardMaterial({
+        color: new THREE.Color(preset.bevelColor),
+        roughness: preset.bevelRoughness,
+        metalness: preset.bevelMetalness
+      });
+
+      // 1. Geometría sólida de las 32 caras
+      const positions = [];
+      const edgeSet = new Set();
+      const edges = [];
+
+      faceDataList.forEach(face => {
+        const verts = face.vertices;
+        // Triangular en abanico desde el centroide para máxima simetría
+        for (let i = 0; i < verts.length; i++) {
+          const vA = verts[i];
+          const vB = verts[(i + 1) % verts.length];
+
+          positions.push(
+            face.centroid.x, face.centroid.y, face.centroid.z,
+            vA.x, vA.y, vA.z,
+            vB.x, vB.y, vB.z
+          );
+
+          // Registrar aristas únicas para crear los biseles metálicos HD
+          const keyA = `${vA.x.toFixed(3)},${vA.y.toFixed(3)},${vA.z.toFixed(3)}`;
+          const keyB = `${vB.x.toFixed(3)},${vB.y.toFixed(3)},${vB.z.toFixed(3)}`;
+          const edgeKey = keyA < keyB ? `${keyA}|${keyB}` : `${keyB}|${keyA}`;
+          if (!edgeSet.has(edgeKey)) {
+            edgeSet.add(edgeKey);
+            edges.push([vA.clone(), vB.clone()]);
+          }
+        }
+      });
+
+      const solidGeo = new THREE.BufferGeometry();
+      solidGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      solidGeo.computeVertexNormals();
+
+      bodyMesh = new THREE.Mesh(solidGeo, bodyMaterial);
+      bodyMesh.castShadow = true;
+      bodyMesh.receiveShadow = true;
+      dieGroup.add(bodyMesh);
+
+      // 2. Jaula de biseles cilíndricos metálicos y nodos esféricos en los vértices
+      bevelCageGroup = new THREE.Group();
+      const edgeRadius = 0.022;
+      const cylGeo = new THREE.CylinderGeometry(edgeRadius, edgeRadius, 1, 10, 1, true);
+      const upVec = new THREE.Vector3(0, 1, 0);
+
+      edges.forEach(([p1, p2]) => {
+        const dir = new THREE.Vector3().subVectors(p2, p1);
+        const len = dir.length();
+        const mid = new THREE.Vector3().addVectors(p1, p2).multiplyScalar(0.5);
+
+        const edgeMesh = new THREE.Mesh(cylGeo, bevelMaterial);
+        edgeMesh.position.copy(mid);
+        edgeMesh.scale.set(1, len, 1);
+        edgeMesh.quaternion.setFromUnitVectors(upVec, dir.normalize());
+        bevelCageGroup.add(edgeMesh);
+      });
+
+      // Vértices pulidos en las 60 esquinas
+      const uniqueVerts = new Map();
+      faceDataList.forEach(f => {
+        f.vertices.forEach(v => {
+          const k = `${v.x.toFixed(3)},${v.y.toFixed(3)},${v.z.toFixed(3)}`;
+          if (!uniqueVerts.has(k)) uniqueVerts.set(k, v.clone());
+        });
+      });
+      const cornerGeo = new THREE.SphereGeometry(edgeRadius * 1.15, 10, 10);
+      uniqueVerts.forEach(v => {
+        const sphere = new THREE.Mesh(cornerGeo, bevelMaterial);
+        sphere.position.copy(v);
+        bevelCageGroup.add(sphere);
+      });
+
+      dieGroup.add(bevelCageGroup);
+
+      // 3. Placas numeradas HD (1 a 32) perfectamente alineadas sobre cada una de las 32 caras
+      faceDataList.forEach(face => {
+        // Calcular radio inscrito mínimo de la cara para que el número encaje con margen elegante
+        let minEdgeDist = Infinity;
+        for (let i = 0; i < face.vertices.length; i++) {
+          const a = face.vertices[i];
+          const b = face.vertices[(i + 1) % face.vertices.length];
+          const ab = new THREE.Vector3().subVectors(b, a);
+          const ac = new THREE.Vector3().subVectors(face.centroid, a);
+          const dist = new THREE.Vector3().crossVectors(ab, ac).length() / ab.length();
+          if (dist < minEdgeDist) minEdgeDist = dist;
+        }
+
+        const decalSize = minEdgeDist * 1.68;
+        const { map, bumpMap } = createFaceTextures(face.number, preset);
+
+        const decalMat = new THREE.MeshStandardMaterial({
+          map,
+          bumpMap,
+          bumpScale: 0.035,
+          transparent: true,
+          roughness: 0.22,
+          metalness: 0.88,
+          emissive: new THREE.Color(preset.numEmissive),
+          emissiveIntensity: preset.numEmissiveIntensity,
+          depthWrite: false,
+          polygonOffset: true,
+          polygonOffsetFactor: -2
+        });
+
+        const planeGeo = new THREE.PlaneGeometry(decalSize, decalSize);
+        const decalMesh = new THREE.Mesh(planeGeo, decalMat);
+
+        // Posicionar 0.006 unidades por encima de la superficie de la cara
+        decalMesh.position.copy(face.centroid).addScaledVector(face.normal, 0.006);
+
+        // Orientar la placa mirando exactamente hacia la normal exterior de la cara
+        const lookTarget = decalMesh.position.clone().add(face.normal);
+        decalMesh.lookAt(lookTarget);
+
+        dieGroup.add(decalMesh);
+        faceMeshes.push(decalMesh);
+      });
+
+      dieGroup.position.y = 0.25;
+      scene.add(dieGroup);
+    }
+
+    /**
+     * INICIALIZACIÓN DE ESCENA FOTOSINTÉTICA / ESTUDIO HDRI
+     */
+    function initScene() {
+      const container = document.getElementById('canvas-container');
+
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color('#07080b');
+      scene.fog = new THREE.FogExp2('#07080b', 0.045);
+
+      camera = new THREE.PerspectiveCamera(38, window.innerWidth / window.innerHeight, 0.1, 100);
+      camera.position.set(0, 1.4, 7.2);
+
+      renderer = new THREE.WebGLRenderer({
+        antialias: true,
+        powerPreference: 'high-performance'
+      });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.18;
+      container.appendChild(renderer.domElement);
+
+      // Entorno HDRI de estudio procedural para reflejos especulares fotorrealistas
+      const pmremGenerator = new THREE.PMREMGenerator(renderer);
+      const roomEnv = new RoomEnvironment();
+      const envRT = pmremGenerator.fromScene(roomEnv, 0.04);
+      scene.environment = envRT.texture;
+      scene.environmentIntensity = 0.95;
+
+      // Iluminación de Estudio de 3 Puntos
+      const keyLight = new THREE.SpotLight(0xfff5e4, 48);
+      keyLight.position.set(5, 8, 6);
+      keyLight.angle = Math.PI / 5;
+      keyLight.penumbra = 0.65;
+      keyLight.castShadow = true;
+      keyLight.shadow.mapSize.width = 2048;
+      keyLight.shadow.mapSize.height = 2048;
+      keyLight.shadow.bias = -0.0003;
+      scene.add(keyLight);
+
+      const rimLight = new THREE.PointLight(0x38bdf8, 18, 20);
+      rimLight.position.set(-5.5, 3.5, -4.5);
+      scene.add(rimLight);
+
+      const fillLight = new THREE.PointLight(0xfbbf24, 10, 18);
+      fillLight.position.set(4.5, -2.5, 4);
+      scene.add(fillLight);
+
+      // Suelo de estudio mate oscuro con recepción de sombras suaves
+      const floorGeo = new THREE.CircleGeometry(18, 64);
+      const floorMat = new THREE.MeshStandardMaterial({
+        color: '#090b10',
+        roughness: 0.72,
+        metalness: 0.25
+      });
+      const floorMesh = new THREE.Mesh(floorGeo, floorMat);
+      floorMesh.rotation.x = -Math.PI / 2;
+      floorMesh.position.y = -2.15;
+      floorMesh.receiveShadow = true;
+      scene.add(floorMesh);
+
+      // Aro luminoso sutil en el pedestal del estudio
+      const ringGeo = new THREE.RingGeometry(2.35, 2.38, 96);
+      const ringMat = new THREE.MeshBasicMaterial({
+        color: '#ffffff',
+        transparent: true,
+        opacity: 0.07,
+        side: THREE.DoubleSide
+      });
+      const floorRing = new THREE.Mesh(ringGeo, ringMat);
+      floorRing.rotation.x = -Math.PI / 2;
+      floorRing.position.y = -2.14;
+      scene.add(floorRing);
+
+      // Controles orbitales suaves (táctil y ratón)
+      controls = new OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.055;
+      controls.minDistance = 3.4;
+      controls.maxDistance = 13.0;
+      controls.maxPolarAngle = Math.PI * 0.62;
+      controls.target.set(0, 0.2, 0);
+
+      // Detener auto-giro si el usuario agarra el dado manualmente
+      controls.addEventListener('start', () => {
+        if (autoSpin) {
+          setAutoSpin(false);
+        }
+      });
+
+      // Crear el Dado 3D de 32 caras
+      createDie3D(currentPresetKey);
+
+      // Orientar inicialmente la cara 32 hacia la cámara
+      pointFaceToCamera(32, true);
+
+      window.addEventListener('resize', onWindowResize);
+    }
+
+    /**
+     * ORIENTAR UNA CARA ESPECÍFICA (1..32) HACIA LA CÁMARA
+     */
+    function computeQuaternionForFace(faceNumber) {
+      const face = faceDataList.find(f => f.number === faceNumber) || faceDataList[0];
+      const camDir = new THREE.Vector3().subVectors(camera.position, dieGroup.position).normalize();
+      const targetQuat = new THREE.Quaternion().setFromUnitVectors(face.normal, camDir);
+      return targetQuat;
+    }
+
+    function pointFaceToCamera(faceNumber, immediate = false) {
+      const q = computeQuaternionForFace(faceNumber);
+      if (immediate) {
+        dieGroup.quaternion.copy(q);
+      }
+      return q;
+    }
+
+    /**
+     * LANZAMIENTO FÍSICO INTERACTIVO DEL DADO (1 AL 32)
+     */
+    function rollDie() {
+      if (rollAnim.active) return;
+
+      setAutoSpin(false);
+      const randomNumber = Math.floor(Math.random() * 32) + 1;
+      rollAnim.targetNumber = randomNumber;
+      rollAnim.startTime = performance.now();
+      rollAnim.startQuat.copy(dieGroup.quaternion);
+      rollAnim.endQuat.copy(computeQuaternionForFace(randomNumber));
+
+      // Eje aleatorio de giro acrobático en el aire
+      rollAnim.spinAxis.set(
+        Math.random() - 0.5,
+        Math.random() - 0.5,
+        Math.random() - 0.5
+      ).normalize();
+
+      rollAnim.active = true;
+
+      const numDisplay = document.getElementById('rolled-number');
+      numDisplay.textContent = '...';
+      numDisplay.classList.add('opacity-50');
+    }
+
+    /**
+     * BUCLE DE RENDERIZADO A 60/120 FPS
+     */
+    const clock = new THREE.Clock();
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const elapsed = clock.getElapsedTime();
+
+      if (dieGroup) {
+        if (rollAnim.active) {
+          const now = performance.now();
+          const t = Math.min((now - rollAnim.startTime) / (rollAnim.duration * 1000), 1);
+
+          // Curva easeOutQuint para desaceleración realista
+          const ease = 1 - Math.pow(1 - t, 5);
+
+          // Interpolación esférica hacia la cara ganadora + vueltas extras
+          const baseQuat = new THREE.Quaternion().slerpQuaternions(rollAnim.startQuat, rollAnim.endQuat, ease);
+          const extraAngle = (1 - ease) * rollAnim.extraSpins;
+          const spinQuat = new THREE.Quaternion().setFromAxisAngle(rollAnim.spinAxis, extraAngle);
+
+          dieGroup.quaternion.copy(spinQuat).multiply(baseQuat);
+
+          // Salto parabólico con rebote suave
+          const bounce = Math.abs(Math.sin(t * Math.PI * 2.5)) * Math.pow(1 - t, 1.8) * 1.15;
+          dieGroup.position.y = 0.25 + bounce;
+
+          if (t >= 1) {
+            rollAnim.active = false;
+            dieGroup.quaternion.copy(rollAnim.endQuat);
+            dieGroup.position.y = 0.25;
+
+            const numDisplay = document.getElementById('rolled-number');
+            numDisplay.textContent = rollAnim.targetNumber;
+            numDisplay.classList.remove('opacity-50');
+          }
+        } else {
+          // Flotación suave en reposo
+          dieGroup.position.y = 0.25 + Math.sin(elapsed * 1.6) * 0.05;
+
+          if (autoSpin) {
+            dieGroup.rotation.y += 0.0045;
+            dieGroup.rotation.x = Math.sin(elapsed * 0.5) * 0.18;
+          }
+        }
+      }
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    /**
+     * CONTROLES DE INTERFAZ Y EVENTOS
+     */
+    function setAutoSpin(state) {
+      autoSpin = state;
+      const indicator = document.getElementById('spin-indicator');
+      const label = document.getElementById('spin-label');
+      if (autoSpin) {
+        indicator.className = 'w-2 h-2 rounded-full bg-emerald-400';
+        label.textContent = 'Auto-Giro';
+      } else {
+        indicator.className = 'w-2 h-2 rounded-full bg-slate-500';
+        label.textContent = 'Pausado';
+      }
+    }
+
+    function applyPresetUI(key) {
+      currentPresetKey = key;
+      const preset = MATERIAL_PRESETS[key];
+
+      // Actualizar botones de material
+      document.querySelectorAll('.preset-btn').forEach(btn => {
+        if (btn.dataset.preset === key) {
+          btn.className = 'preset-btn btn-pill px-3 py-1.5 rounded-lg text-xs font-medium bg-white/15 text-white shadow-sm';
+        } else {
+          btn.className = 'preset-btn btn-pill px-3 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:text-white';
+        }
+      });
+
+      // Actualizar color de acento del HUD y botón Lanzar
+      const dot = document.getElementById('status-dot');
+      dot.className = `w-2.5 h-2.5 rounded-full ${preset.accentDot}`;
+
+      const rollBtn = document.getElementById('roll-btn');
+      rollBtn.className = `btn-pill px-5 py-2.5 rounded-xl bg-gradient-to-r ${preset.rollBtnClass} font-semibold text-xs sm:text-sm flex items-center gap-2 shadow-lg`;
+
+      // Conservar orientación actual al reconstruir materiales
+      const prevQuat = dieGroup ? dieGroup.quaternion.clone() : null;
+      createDie3D(key);
+      if (prevQuat && dieGroup) {
+        dieGroup.quaternion.copy(prevQuat);
+      }
+    }
+
+    function onWindowResize() {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    }
+
+    // Listeners DOM
+    document.getElementById('roll-btn').addEventListener('click', rollDie);
+
+    document.getElementById('spin-btn').addEventListener('click', () => {
+      setAutoSpin(!autoSpin);
+    });
+
+    document.getElementById('reset-btn').addEventListener('click', () => {
+      setAutoSpin(false);
+      camera.position.set(0, 1.4, 7.2);
+      controls.target.set(0, 0.2, 0);
+      controls.update();
+      const currentNum = parseInt(document.getElementById('rolled-number').textContent, 10) || 32;
+      pointFaceToCamera(currentNum, true);
+    });
+
+    document.querySelectorAll('.preset-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        applyPresetUI(btn.dataset.preset);
+      });
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'Space') {
+        e.preventDefault();
+        rollDie();
+      }
+    });
+
+    window.onload = () => {
+      initScene();
+      animate();
+    };
+  </script>
+</body>
+</html>
